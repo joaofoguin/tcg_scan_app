@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../models/carta.dart';
 import '../services/armazenamento_service.dart';
-import '../services/camera_service.dart';
 import '../services/compartilhar_service.dart';
-import '../utils/tipos_carta.dart';
+import '../theme/pokedex_tema.dart';
 import '../widgets/foto_carta.dart';
+import '../widgets/pokedex_widgets.dart';
 import 'cadastro_carta_screen.dart';
 
 /// Mostra uma carta em detalhes, com as ações:
@@ -23,7 +23,6 @@ class DetalhesCartaScreen extends StatefulWidget {
 class _DetalhesCartaScreenState extends State<DetalhesCartaScreen> {
   final ArmazenamentoService _armazenamento = ArmazenamentoService();
   final CompartilharService _compartilhar = CompartilharService();
-  final CameraService _camera = CameraService();
 
   late Carta _carta;
   bool _compartilhando = false;
@@ -104,7 +103,7 @@ class _DetalhesCartaScreenState extends State<DetalhesCartaScreen> {
       context: context,
       builder: (contextoDialogo) => AlertDialog(
         title: const Text('Excluir carta?'),
-        content: Text('"${_carta.nome}" será removida e a foto apagada.'),
+        content: Text('"${_carta.nome}" será removida da sua lista.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(contextoDialogo, false),
@@ -121,7 +120,6 @@ class _DetalhesCartaScreenState extends State<DetalhesCartaScreen> {
 
     try {
       await _armazenamento.excluirCarta(_carta.id);
-      await _camera.apagarFoto(_carta.fotoPath);
       if (!mounted) return;
       _mostrarMensagem('Carta excluída.');
       Navigator.pop(context);
@@ -144,139 +142,189 @@ class _DetalhesCartaScreenState extends State<DetalhesCartaScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
     final ehDaColecao = _carta.status == StatusCarta.tenho;
-    final corTipo = corDoTipo(_carta.tipo);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_carta.nome),
-        actions: [
+      appBar: PokedexAppBar(
+        titulo: 'Dados da carta',
+        compacta: true,
+        acoes: [
           IconButton(
             tooltip: 'Editar',
             onPressed: _editar,
-            icon: const Icon(Icons.edit),
+            icon: const Icon(Icons.edit, color: Colors.white),
           ),
           IconButton(
             tooltip: 'Excluir',
             onPressed: _excluir,
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(Icons.delete_outline, color: Colors.white),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Center(
-            child: SizedBox(
-              height: 360,
-              child: AspectRatio(
-                aspectRatio: 63 / 88,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Hero(
-                    tag: 'foto_${_carta.id}',
-                    child: FotoCarta(
-                      caminho: _carta.fotoPath,
-                      imagemUrl: _carta.imagemUrl,
-                      tipo: _carta.tipo,
-                      tamanhoIcone: 96,
-                      altaQualidade: true,
+      body: PainelPokedex(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            // A carta aparece dentro da "tela" da Pokédex.
+            Center(
+              child: SizedBox(
+                height: 400,
+                child: TelaPokedex(
+                  child: AspectRatio(
+                    aspectRatio: 63 / 88,
+                    child: Hero(
+                      tag: 'foto_${_carta.id}',
+                      child: FotoCarta(
+                        imagemUrl: _carta.imagemUrl,
+                        tipo: _carta.tipo,
+                        tamanhoIcone: 96,
+                        altaQualidade: true,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            _carta.nome,
-            textAlign: TextAlign.center,
-            style: tema.textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          if (_carta.descricaoCurta.isNotEmpty)
-            Text(
-              _carta.descricaoCurta,
-              textAlign: TextAlign.center,
-              style: tema.textTheme.bodyMedium,
-            ),
-          const SizedBox(height: 12),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Chip(
-                avatar: Icon(iconeDoTipo(_carta.tipo), color: corTipo),
-                label: Text(_carta.tipo),
-                side: BorderSide(color: corTipo),
-              ),
-              Chip(
-                avatar: const Icon(Icons.auto_awesome),
-                label: Text(_carta.raridade),
-              ),
-              Chip(
-                avatar: Icon(
-                  ehDaColecao ? Icons.check_circle : Icons.favorite,
-                ),
-                label: Text(ehDaColecao ? 'Na coleção' : 'Desejada'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (ehDaColecao)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    const Text('Quantidade'),
-                    const Spacer(),
-                    IconButton(
-                      onPressed: _carta.quantidade > 1
-                          ? () => _alterarQuantidade(-1)
-                          : null,
-                      icon: const Icon(Icons.remove_circle_outline),
+            const SizedBox(height: 18),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Text(
+                    _carta.nome,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
                     ),
-                    Text('${_carta.quantidade}',
-                        style: tema.textTheme.titleLarge),
-                    IconButton(
-                      onPressed: () => _alterarQuantidade(1),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
+                  ),
                 ),
+                Text(
+                  numeroPokedex(_carta.numero),
+                  style: const TextStyle(
+                    fontFamily: fonteMono,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black38,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TipoBadge(tipo: _carta.tipo),
+                const SizedBox(width: 8),
+                Icon(
+                  ehDaColecao ? Icons.catching_pokemon : Icons.favorite,
+                  size: 18,
+                  color:
+                      ehDaColecao ? CoresPokedex.vermelho : Colors.pinkAccent,
+                ),
+                const SizedBox(width: 4),
+                Text(ehDaColecao ? 'Na coleção' : 'Desejada'),
+              ],
+            ),
+            const SizedBox(height: 14),
+            // Ficha de dados no visor escuro.
+            VisorLcd(
+              child: Column(
+                children: [
+                  _linhaDado('COLEÇÃO', _carta.colecao),
+                  _linhaDado('NÚMERO', _carta.numero),
+                  _linhaDado('RARIDADE', _carta.raridade),
+                  _linhaDado('CADASTRO', _formatarData(_carta.criadaEm)),
+                  if (ehDaColecao)
+                    Row(
+                      children: [
+                        const Text('QUANTIDADE'),
+                        const Spacer(),
+                        _botaoVisor(
+                          Icons.remove,
+                          _carta.quantidade > 1
+                              ? () => _alterarQuantidade(-1)
+                              : null,
+                        ),
+                        SizedBox(
+                          width: 44,
+                          child: Text(
+                            _carta.quantidade.toString().padLeft(2, '0'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        _botaoVisor(Icons.add, () => _alterarQuantidade(1)),
+                      ],
+                    ),
+                ],
               ),
             ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: _compartilhando ? null : _compartilharCarta,
-            icon: const Icon(Icons.share),
-            label: Text(_compartilhando ? 'Abrindo...' : 'Compartilhar carta'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _pesquisarPreco,
-            icon: const Icon(Icons.travel_explore),
-            label: const Text('Pesquisar preço na internet'),
-          ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: _moverDeLista,
-            icon: Icon(ehDaColecao ? Icons.favorite_border : Icons.check),
-            label: Text(
-              ehDaColecao ? 'Mover para "Quero"' : 'Consegui! Mover para a coleção',
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _compartilhando ? null : _compartilharCarta,
+              icon: const Icon(Icons.share),
+              label:
+                  Text(_compartilhando ? 'Abrindo...' : 'Compartilhar carta'),
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Cadastrada em ${_formatarData(_carta.criadaEm)}',
-            textAlign: TextAlign.center,
-            style: tema.textTheme.bodySmall,
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _pesquisarPreco,
+              icon: const Icon(Icons.travel_explore),
+              label: const Text('Pesquisar preço na internet'),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: _moverDeLista,
+              icon: Icon(
+                ehDaColecao ? Icons.favorite_border : Icons.catching_pokemon,
+              ),
+              label: Text(
+                ehDaColecao
+                    ? 'Mover para "Quero"'
+                    : 'Consegui! Mover para a coleção',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Uma linha "RÓTULO ........ valor" do visor.
+  Widget _linhaDado(String rotulo, String valor) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 96, child: Text(rotulo)),
+          Expanded(
+            child: Text(
+              valor.isEmpty ? '---' : valor,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _botaoVisor(IconData icone, VoidCallback? aoTocar) {
+    return IconButton.outlined(
+      onPressed: aoTocar,
+      visualDensity: VisualDensity.compact,
+      color: CoresPokedex.textoLcd,
+      style: IconButton.styleFrom(
+        side: const BorderSide(color: CoresPokedex.textoLcd),
+        disabledForegroundColor: Colors.white24,
+      ),
+      icon: Icon(icone, size: 18),
     );
   }
 }

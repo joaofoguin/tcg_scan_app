@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models/carta.dart';
-import '../utils/tipos_carta.dart';
+import '../theme/pokedex_tema.dart';
 import 'foto_carta.dart';
+import 'pokedex_widgets.dart';
 
-/// Item da grade de cartas da tela inicial.
+/// Item da grade, no estilo de uma ficha da Pokédex:
+/// número "#006", imagem, nome e o tipo em uma pílula colorida.
 class CartaTile extends StatelessWidget {
   final Carta carta;
   final VoidCallback onTap;
@@ -13,89 +15,87 @@ class CartaTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-
     return Card(
       clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Hero(
-                    tag: 'foto_${carta.id}',
-                    child: FotoCarta(
-                      caminho: carta.fotoPath,
-                      imagemUrl: carta.imagemUrl,
-                      tipo: carta.tipo,
+                  Text(
+                    numeroPokedex(carta.numero),
+                    style: const TextStyle(
+                      fontFamily: fonteMono,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black45,
+                      fontSize: 12,
                     ),
                   ),
+                  const Spacer(),
                   // Selo com a quantidade quando há cartas repetidas.
                   if (carta.quantidade > 1)
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: tema.colorScheme.primary,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          'x${carta.quantidade}',
-                          style: TextStyle(
-                            color: tema.colorScheme.onPrimary,
-                            fontWeight: FontWeight.bold,
-                          ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: CoresPokedex.carcaca,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'x${carta.quantidade}',
+                        style: const TextStyle(
+                          color: CoresPokedex.textoLcd,
+                          fontFamily: fonteMono,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
                         ),
                       ),
                     ),
                 ],
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    carta.nome,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tema.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    carta.descricaoCurta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tema.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(iconeDoTipo(carta.tipo),
-                          size: 14, color: corDoTipo(carta.tipo)),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          carta.raridade,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tema.textTheme.labelSmall,
+              const SizedBox(height: 4),
+              Expanded(
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 63 / 88,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Hero(
+                        tag: 'foto_${carta.id}',
+                        child: FotoCarta(
+                          imagemUrl: carta.imagemUrl,
+                          tipo: carta.tipo,
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                carta.nome,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
+              ),
+              Text(
+                carta.colecao.isEmpty ? carta.raridade : carta.colecao,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 4),
+              TipoBadge(tipo: carta.tipo, pequeno: true),
+            ],
+          ),
         ),
       ),
     );

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,7 +6,7 @@ import '../models/carta.dart';
 /// Recursos para "sair" do app: compartilhar pelo menu do sistema
 /// (WhatsApp, Instagram, e-mail...) e abrir links no navegador.
 class CompartilharService {
-  /// Compartilha uma carta com a foto e uma mensagem pronta.
+  /// Compartilha uma carta com uma mensagem pronta.
   Future<void> compartilharCarta(Carta carta) async {
     final numero = carta.numero.isNotEmpty ? ' (${carta.numero})' : '';
     final abertura = carta.status == StatusCarta.tenho
@@ -21,25 +19,18 @@ class CompartilharService {
         'Tipo: ${carta.tipo} · ${carta.raridade}\n\n'
         'Enviado pelo Card Scanner TCG';
 
-    // Só anexa a foto se o arquivo ainda existir no aparelho.
-    final temFoto = carta.fotoPath != null && File(carta.fotoPath!).existsSync();
-
-    // Sem foto própria, manda o link da imagem oficial do catálogo.
-    final texto = (!temFoto && carta.imagemUrl != null)
+    // Manda junto o link da imagem oficial da carta, vinda do catálogo.
+    final texto = carta.imagemUrl != null
         ? '$textoBase\n\nImagem: ${carta.imagemUrl}/high.png'
         : textoBase;
 
-    await SharePlus.instance.share(
-      ShareParams(
-        text: texto,
-        files: temFoto ? [XFile(carta.fotoPath!)] : null,
-      ),
-    );
+    await SharePlus.instance.share(ShareParams(text: texto));
   }
 
   /// Compartilha a lista de cartas desejadas, para pedir trocas.
   Future<void> compartilharListaDeDesejos(List<Carta> desejadas) async {
-    final linhas = desejadas.map((c) => '• ${c.nome} ${_detalhe(c)}').join('\n');
+    final linhas =
+        desejadas.map((c) => '• ${c.nome} ${_detalhe(c)}').join('\n');
     final texto = '🔎 Minha lista de desejos – Pokémon TCG\n\n'
         '$linhas\n\n'
         'Alguém tem alguma pra troca?';

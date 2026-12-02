@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../models/carta.dart';
 import '../services/armazenamento_service.dart';
 import '../services/compartilhar_service.dart';
+import '../theme/pokedex_tema.dart';
 import '../widgets/carta_tile.dart';
+import '../widgets/pokedex_widgets.dart';
 import 'busca_catalogo_screen.dart';
 import 'cadastro_carta_screen.dart';
 import 'detalhes_carta_screen.dart';
+import 'scan_carta_screen.dart';
 
 /// Tela inicial: mostra "Minha coleção" (cartas que o usuário tem)
 /// e "Quero" (lista de desejos), com busca e um resumo da coleção.
@@ -89,16 +92,28 @@ class _ColecaoScreenState extends State<ColecaoScreen>
     final opcaoBuscar = ListTile(
       leading: const Icon(Icons.travel_explore),
       title: const Text('Buscar no catálogo'),
-      subtitle: const Text('Escolha entre milhares de cartas (precisa de internet)'),
+      subtitle:
+          const Text('Escolha entre milhares de cartas (precisa de internet)'),
       onTap: () {
         Navigator.pop(context);
         _abrirBusca();
       },
     );
     final opcaoFotografar = ListTile(
-      leading: const Icon(Icons.photo_camera),
-      title: const Text('Fotografar minha carta'),
-      subtitle: const Text('Tire uma foto e preencha os dados'),
+      leading: const Icon(Icons.document_scanner),
+      title: const Text('Escanear minha carta'),
+      subtitle: const Text(
+        'Aponte a câmera e o app reconhece a carta sozinho',
+      ),
+      onTap: () {
+        Navigator.pop(context);
+        _abrirScan();
+      },
+    );
+    final opcaoManual = ListTile(
+      leading: const Icon(Icons.edit_note),
+      title: const Text('Cadastrar à mão'),
+      subtitle: const Text('Digite nome, número e coleção'),
       onTap: () {
         Navigator.pop(context);
         _abrirCadastro();
@@ -113,8 +128,8 @@ class _ColecaoScreenState extends State<ColecaoScreen>
           mainAxisSize: MainAxisSize.min,
           // Na aba "Quero" a busca aparece primeiro; na coleção, a câmera.
           children: ehAbaQuero
-              ? [opcaoBuscar, opcaoFotografar]
-              : [opcaoFotografar, opcaoBuscar],
+              ? [opcaoBuscar, opcaoFotografar, opcaoManual]
+              : [opcaoFotografar, opcaoBuscar, opcaoManual],
         ),
       ),
     );
@@ -129,6 +144,16 @@ class _ColecaoScreenState extends State<ColecaoScreen>
       ),
     );
     _carregarCartas(); // mostra as cartas adicionadas pela busca
+  }
+
+  Future<void> _abrirScan() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ScanCartaScreen(statusPadrao: _statusDaAbaAtual),
+      ),
+    );
+    _carregarCartas(); // mostra as cartas adicionadas pelo scan
   }
 
   Future<void> _abrirCadastro() async {
@@ -189,11 +214,12 @@ class _ColecaoScreenState extends State<ColecaoScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Card Scanner TCG'),
-        actions: [
+      appBar: PokedexAppBar(
+        titulo: 'Card Scanner TCG',
+        carregando: _carregando,
+        acoes: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.share),
+            icon: const Icon(Icons.share, color: Colors.white),
             tooltip: 'Compartilhar listas',
             onSelected: _compartilharLista,
             itemBuilder: (context) => const [
@@ -214,15 +240,24 @@ class _ColecaoScreenState extends State<ColecaoScreen>
             ],
           ),
         ],
-        bottom: TabBar(
+        inferior: TabBar(
           controller: _abas,
+          labelStyle: const TextStyle(fontWeight: FontWeight.bold),
           tabs: const [
-            Tab(icon: Icon(Icons.collections_bookmark), text: 'Minha coleção'),
-            Tab(icon: Icon(Icons.favorite_border), text: 'Quero'),
+            Tab(
+              icon: Icon(Icons.catching_pokemon),
+              text: 'Minha coleção',
+              height: 56,
+            ),
+            Tab(
+              icon: Icon(Icons.favorite_border),
+              text: 'Quero',
+              height: 56,
+            ),
           ],
         ),
       ),
-      body: _construirCorpo(),
+      body: PainelPokedex(child: _construirCorpo()),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _carregando ? null : _escolherComoAdicionar,
         icon: const Icon(Icons.add),
@@ -238,9 +273,12 @@ class _ColecaoScreenState extends State<ColecaoScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(),
+            CircularProgressIndicator(color: CoresPokedex.vermelho),
             SizedBox(height: 12),
-            Text('Carregando sua coleção...'),
+            Text(
+              'Carregando sua coleção...',
+              style: TextStyle(fontFamily: fonteMono),
+            ),
           ],
         ),
       );
@@ -273,13 +311,15 @@ class _ColecaoScreenState extends State<ColecaoScreen>
       children: [
         _construirResumo(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
           child: TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
               hintText: 'Buscar por nome, coleção ou número',
-              border: OutlineInputBorder(),
               isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
             ),
             onChanged: (texto) => setState(() => _busca = texto),
           ),
@@ -301,45 +341,54 @@ class _ColecaoScreenState extends State<ColecaoScreen>
   Widget _construirResumo() {
     final tenho = _cartas.where((c) => c.status == StatusCarta.tenho);
     final totalCartas = tenho.fold<int>(0, (soma, c) => soma + c.quantidade);
-    final desejadas = _cartas.where((c) => c.status == StatusCarta.quero).length;
+    final desejadas =
+        _cartas.where((c) => c.status == StatusCarta.quero).length;
     final repetidas = tenho.where((c) => c.quantidade > 1).length;
 
+    // Visor escuro com contadores, como a tela de dados da Pokédex.
     return Padding(
       padding: const EdgeInsets.all(12),
-      child: Row(
+      child: VisorLcd(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        child: Row(
+          children: [
+            _itemResumo('CARTAS', totalCartas),
+            _divisorResumo(),
+            _itemResumo('REPETIDAS', repetidas),
+            _divisorResumo(),
+            _itemResumo('DESEJADAS', desejadas),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _itemResumo(String rotulo, int valor) {
+    return Expanded(
+      child: Column(
         children: [
-          _itemResumo('Cartas', totalCartas, Icons.style),
-          _itemResumo('Repetidas', repetidas, Icons.swap_horiz),
-          _itemResumo('Desejadas', desejadas, Icons.favorite),
+          Text(
+            valor.toString().padLeft(3, '0'),
+            style: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 2,
+            ),
+          ),
+          Text(
+            rotulo,
+            style: const TextStyle(fontSize: 10, letterSpacing: 1),
+          ),
         ],
       ),
     );
   }
 
-  Widget _itemResumo(String rotulo, int valor, IconData icone) {
-    final tema = Theme.of(context);
-    return Expanded(
-      child: Card(
-        color: tema.colorScheme.primaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            children: [
-              Icon(icone, color: tema.colorScheme.onPrimaryContainer),
-              Text(
-                '$valor',
-                style: tema.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: tema.colorScheme.onPrimaryContainer,
-                ),
-              ),
-              Text(rotulo, style: tema.textTheme.labelSmall),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _divisorResumo() => Container(
+        width: 1,
+        height: 36,
+        color: CoresPokedex.textoLcd.withValues(alpha: 0.3),
+      );
 
   Widget _construirGrade(StatusCarta status) {
     final lista = _cartasDaAba(status);
@@ -350,7 +399,7 @@ class _ColecaoScreenState extends State<ColecaoScreen>
         mensagem = 'Nenhuma carta encontrada para "$_busca".';
       } else if (status == StatusCarta.tenho) {
         mensagem = 'Sua coleção está vazia.\nToque em "Nova carta" e '
-            'fotografe sua primeira carta!';
+            'escaneie sua primeira carta!';
       } else {
         mensagem = 'Nenhuma carta na lista de desejos.\nToque em '
             '"Nova desejada" e busque no catálogo as cartas que você '
@@ -359,7 +408,18 @@ class _ColecaoScreenState extends State<ColecaoScreen>
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(mensagem, textAlign: TextAlign.center),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.catching_pokemon,
+                size: 72,
+                color: Colors.black26,
+              ),
+              const SizedBox(height: 12),
+              Text(mensagem, textAlign: TextAlign.center),
+            ],
+          ),
         ),
       );
     }
@@ -368,9 +428,9 @@ class _ColecaoScreenState extends State<ColecaoScreen>
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        childAspectRatio: 0.58,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
+        childAspectRatio: 0.55,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
       ),
       itemCount: lista.length,
       itemBuilder: (context, indice) {

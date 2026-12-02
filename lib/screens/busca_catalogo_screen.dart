@@ -4,6 +4,8 @@ import '../models/carta.dart';
 import '../models/carta_catalogo.dart';
 import '../services/armazenamento_service.dart';
 import '../services/catalogo_service.dart';
+import '../theme/pokedex_tema.dart';
+import '../widgets/pokedex_widgets.dart';
 
 /// Tela de busca no catálogo online de cartas (API TCGdex).
 /// O usuário digita um nome, escolhe a versão da carta na grade
@@ -51,10 +53,8 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
     final cartas = await _armazenamento.carregarCartas();
     if (!mounted) return;
     setState(() {
-      _idsJaSalvos = cartas
-          .map((c) => c.catalogoId)
-          .whereType<String>()
-          .toSet();
+      _idsJaSalvos =
+          cartas.map((c) => c.catalogoId).whereType<String>().toSet();
     });
   }
 
@@ -95,7 +95,8 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
   }
 
   /// Busca os detalhes da carta escolhida e salva no aparelho.
-  Future<void> _adicionar(CartaCatalogo cartaCatalogo, StatusCarta status) async {
+  Future<void> _adicionar(
+      CartaCatalogo cartaCatalogo, StatusCarta status) async {
     setState(() => _idSendoAdicionado = cartaCatalogo.id);
     try {
       final carta = await _catalogo.criarCartaDoCatalogo(
@@ -150,11 +151,10 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  height: 340,
-                  child: AspectRatio(
-                    aspectRatio: 63 / 88,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                  height: 380,
+                  child: TelaPokedex(
+                    child: AspectRatio(
+                      aspectRatio: 63 / 88,
                       child: _imagemDaCarta(carta, grande: true),
                     ),
                   ),
@@ -165,7 +165,10 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
                   style: Theme.of(context).textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
-                Text('Nº ${carta.numeroLocal} · ${carta.id}'),
+                Text(
+                  '${numeroPokedex(carta.numeroLocal)} · ${carta.id}',
+                  style: const TextStyle(fontFamily: fonteMono),
+                ),
                 if (jaSalva)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
@@ -200,30 +203,38 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Buscar no catálogo')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: _buscaController,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _buscar(),
-              decoration: InputDecoration(
-                hintText: 'Nome da carta (ex.: Charizard, Pikachu ex)',
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  tooltip: 'Buscar',
-                  onPressed: _carregando ? null : _buscar,
-                  icon: const Icon(Icons.arrow_forward),
+      appBar: PokedexAppBar(
+        titulo: 'Catálogo de cartas',
+        compacta: true,
+        carregando: _carregando || _idSendoAdicionado != null,
+      ),
+      body: PainelPokedex(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                controller: _buscaController,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _buscar(),
+                decoration: InputDecoration(
+                  hintText: 'Nome da carta (ex.: Charizard, Pikachu ex)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'Buscar',
+                    onPressed: _carregando ? null : _buscar,
+                    icon: const Icon(Icons.arrow_forward),
+                  ),
                 ),
               ),
             ),
-          ),
-          Expanded(child: _construirResultados()),
-        ],
+            Expanded(child: _construirResultados()),
+          ],
+        ),
       ),
     );
   }
@@ -234,9 +245,12 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(),
+            CircularProgressIndicator(color: CoresPokedex.vermelho),
             SizedBox(height: 12),
-            Text('Buscando cartas...'),
+            Text(
+              'Buscando cartas...',
+              style: TextStyle(fontFamily: fonteMono),
+            ),
           ],
         ),
       );
@@ -367,8 +381,12 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
             style: Theme.of(context).textTheme.labelMedium,
           ),
           Text(
-            'Nº ${carta.numeroLocal}',
-            style: Theme.of(context).textTheme.labelSmall,
+            numeroPokedex(carta.numeroLocal),
+            style: const TextStyle(
+              fontFamily: fonteMono,
+              fontSize: 11,
+              color: Colors.black45,
+            ),
           ),
         ],
       ),
