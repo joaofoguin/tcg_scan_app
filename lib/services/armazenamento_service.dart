@@ -9,6 +9,18 @@ import '../models/carta.dart';
 /// única chave, assim ela continua lá quando o app é fechado e aberto.
 class ArmazenamentoService {
   static const String _chaveCartas = 'cartas_colecao';
+  static const String _chaveOrdem = 'ordem_da_colecao';
+
+  /// Ordenação escolhida na tela da coleção (lembrada entre aberturas).
+  Future<String?> carregarOrdem() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_chaveOrdem);
+  }
+
+  Future<void> salvarOrdem(String ordem) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_chaveOrdem, ordem);
+  }
 
   /// Lê todas as cartas salvas. Se ainda não houver nada, devolve lista vazia.
   Future<List<Carta>> carregarCartas() async {

@@ -10,6 +10,7 @@ import '../services/camera_service.dart';
 import '../services/catalogo_service.dart';
 import '../services/reconhecimento_service.dart';
 import '../theme/pokedex_tema.dart';
+import '../widgets/captura_pokebola.dart';
 import '../widgets/foto_carta.dart';
 import '../widgets/pokedex_widgets.dart';
 import 'busca_catalogo_screen.dart';
@@ -55,6 +56,12 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
   bool _salvando = false;
   bool _lendoImagem = false; // evita duas leituras ao mesmo tempo
   String? _ultimaBuscaSemResultado; // não repete a mesma busca sem sucesso
+  DateTime _ultimaBuscaPorNome = DateTime(2000);
+  Offset? _pontoDeFoco; // onde o usuário tocou para focar
+  String? _numeroDoQuadroAnterior; // para o "voto" entre quadros
+  final Map<String, Carta> _cartasPorNumero = {}; // evita buscar de novo
+  DateTime _inicioDoScan = DateTime.now();
+  bool _mostrarDicaDeReflexo = false;
   int _geracaoDoScan = 0; // garante que só um "loop" de scan rode por vez
   int _cartasAdicionadas = 0;
 
@@ -74,6 +81,7 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
     WidgetsBinding.instance.removeObserver(this);
     _geracaoDoScan++; // encerra o loop de scan
     _controle?.dispose();
+    _reconhecimento.fechar(); // libera o leitor de texto da memória
     super.dispose();
   }
 
@@ -136,17 +144,21 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
       );
       final controle = CameraController(
         traseira,
-        // 1080p: o número da carta ("050/132") é bem pequeno, e com menos
-        // resolução o leitor de texto não consegue lê-lo.
-        ResolutionPreset.veryHigh,
+        // A maior resolução que a câmera oferecer: o número da carta
+        // ("050/132") é bem pequeno, e com poucos pixels o leitor de texto
+        // não consegue lê-lo.
+        ResolutionPreset.max,
         enableAudio: false,
       );
       await controle.initialize();
+      // Flash desligado (reflete no plástico/holo) e foco automático
+      // contínuo. Alguns aparelhos/emuladores não suportam: tudo bem.
       try {
         await controle.setFlashMode(FlashMode.off);
-      } catch (_) {
-        // Alguns aparelhos/emuladores não têm flash: tudo bem.
-      }
+      } catch (_) {}
+      try {
+        await controle.setFocusMode(FocusMode.auto);
+      } catch (_) {}
       if (!mounted) {
         await controle.dispose();
         return;
@@ -171,6 +183,9 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
       _estado = _EstadoScan.escaneando;
       _cartaEncontrada = null;
       _ultimaBuscaSemResultado = null;
+      _numeroDoQuadroAnterior = null;
+      _inicioDoScan = DateTime.now();
+      _mostrarDicaDeReflexo = false;
       _mensagem = 'Aponte a câmera para a carta';
     });
     _loopDeScan(++_geracaoDoScan);
@@ -190,6 +205,14 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
         geracao == _geracaoDoScan &&
         _estado == _EstadoScan.escaneando) {
       await _lerQuadroDaCamera();
+      // Muito tempo sem reconhecer costuma ser reflexo (holo, plástico):
+      // mostra a dica que os apps de scan dão nesses casos.
+      if (mounted &&
+          !_mostrarDicaDeReflexo &&
+          _estado == _EstadoScan.escaneando &&
+          DateTime.now().difference(_inicioDoScan).inSeconds >= 6) {
+        setState(() => _mostrarDicaDeReflexo = true);
+      }
       await Future<void>.delayed(const Duration(milliseconds: 400));
     }
   }
@@ -225,38 +248,88 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
     if (!mounted) return;
     if (!daGaleria && _estado != _EstadoScan.escaneando) return;
 
-    // Sem o número "006/165" não dá para saber a edição da carta.
-    if (dados.numeroLocal == null) {
-      final dica = dados.nome != null
-          ? 'Li "${dados.nome}". Enquadre também o número no rodapé.'
-          : 'Aponte a câmera para a carta inteira';
-      _atualizarMensagem(dica);
-      if (daGaleria) {
-        _mostrarMensagem('Não consegui ler o número da carta nessa imagem.');
+    if (!dados.leuAlgo) {
+      _atualizarMensagem('Aponte a câmera para a carta inteira');
+      if (daGaleria) _mostrarMensagem('Não consegui ler a carta nessa imagem.');
+      return;
+    }
+
+    // Sem o número, ainda dá para tentar pelo nome (só aceita se o nome
+    // apontar para uma única carta). Como é uma busca na internet, faz no
+    // máximo uma a cada 3 segundos.
+    final semNumero = dados.numeroLocal == null;
+    if (semNumero && !daGaleria) {
+      final agora = DateTime.now();
+      if (agora.difference(_ultimaBuscaPorNome).inSeconds < 3) {
+        _atualizarMensagem(
+            'Li "${dados.nome}". Enquadre também o número no rodapé.');
+        return;
+      }
+      _ultimaBuscaPorNome = agora;
+    }
+
+    final chave = '${dados.nome}|${dados.numeroCompleto}';
+    if (!daGaleria && chave == _ultimaBuscaSemResultado) {
+      if (semNumero) {
+        _atualizarMensagem(
+            'Li "${dados.nome}". Enquadre também o número no rodapé.');
       }
       return;
     }
 
-    final chave = '${dados.nome}|${dados.numeroCompleto}';
-    if (!daGaleria && chave == _ultimaBuscaSemResultado) return;
-
-    _atualizarMensagem('Li ${dados.numeroCompleto}. Buscando no catálogo...');
+    _atualizarMensagem(semNumero
+        ? 'Li "${dados.nome}". Buscando no catálogo...'
+        : 'Li ${dados.numeroCompleto}. Buscando no catálogo...');
     try {
-      final carta = await _catalogo.identificarCarta(
-        nome: dados.nome,
-        numeroLocal: dados.numeroLocal,
-        totalColecao: dados.totalColecao,
-        status: widget.statusPadrao,
-      );
+      final Carta? carta;
+      if (semNumero) {
+        // Só o nome: se houver várias edições, escolhe pela imagem (cores
+        // da foto x imagem oficial de cada edição).
+        carta = await _catalogo.identificarPorNomeEImagem(
+          nome: dados.nome!,
+          caminhoFoto: caminho,
+          status: widget.statusPadrao,
+        );
+      } else {
+        // Pelo número (guardando o resultado, para o 2º quadro não
+        // precisar buscar de novo na internet).
+        final numero = dados.numeroCompleto!;
+        carta = _cartasPorNumero[numero] ??
+            await _catalogo.identificarCarta(
+              nome: dados.nome,
+              numeroLocal: dados.numeroLocal,
+              totalColecao: dados.totalColecao,
+              codigoColecaoLido: dados.codigoColecaoLido,
+              caminhoFoto: caminho,
+              status: widget.statusPadrao,
+            );
+        if (carta != null) _cartasPorNumero[numero] = carta;
+      }
       if (!mounted) return;
 
       if (carta == null) {
         _ultimaBuscaSemResultado = chave;
-        _atualizarMensagem(
-          'Não achei ${dados.numeroCompleto} no catálogo. Ajuste a carta.',
-        );
+        _atualizarMensagem(semNumero
+            ? 'Li "${dados.nome}". Enquadre também o número no rodapé.'
+            : 'Não achei ${dados.numeroCompleto} no catálogo. Ajuste a carta.');
         if (daGaleria) _mostrarMensagem('Carta não encontrada no catálogo.');
         return;
+      }
+
+      // Confirmação, como fazem os apps de scan: um número lido errado
+      // ("058" no lugar de "050") também existe no catálogo e daria a carta
+      // errada. Então só aceita se o nome lido bater com o da carta, ou se
+      // o mesmo número aparecer em dois quadros. (Pela galeria só há uma
+      // imagem, então aceita direto e o usuário confere.)
+      if (!semNumero && !daGaleria) {
+        final nomeConfere =
+            dados.nome != null && nomesParecidos(dados.nome!, carta.nome);
+        final repetiu = _numeroDoQuadroAnterior == dados.numeroCompleto;
+        _numeroDoQuadroAnterior = dados.numeroCompleto;
+        if (!nomeConfere && !repetiu) {
+          _atualizarMensagem('Li ${dados.numeroCompleto}. Confirmando...');
+          return;
+        }
       }
 
       // Reconheceu! Para o scan e mostra a imagem oficial.
@@ -356,6 +429,15 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
       }
 
       _cartasAdicionadas++;
+      if (!mounted) return;
+      // "Tenho": a carta é dele – animação de captura na Pokébola!
+      if (status == StatusCarta.tenho) {
+        await mostrarCapturaDaCarta(
+          context,
+          imagemUrl: carta.imagemUrl,
+          tipo: carta.tipo,
+        );
+      }
       _mostrarMensagem(mensagem);
       if (!mounted) return;
       setState(() => _salvando = false);
@@ -423,10 +505,29 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
                   child: VisorLcd(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    child: Text(
-                      _lendoImagem ? '▶ $_mensagem' : _mensagem,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _lendoImagem ? '▶ $_mensagem' : _mensagem,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                        ),
+                        if (_mostrarDicaDeReflexo &&
+                            _estado == _EstadoScan.escaneando)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Dica: incline a carta uns 15° para tirar o '
+                              'reflexo e toque no número para focar.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: CoresPokedex.ledAmarelo,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -495,6 +596,38 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
 
   Widget _construirCameraAoVivo(CameraController controle) {
     final tamanho = controle.value.previewSize ?? const Size(1280, 720);
+    // Tocar na imagem foca naquele ponto (ajuda com o número pequeno).
+    return LayoutBuilder(
+      builder: (context, limites) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (toque) =>
+            _focarEm(controle, toque.localPosition, limites.biggest),
+        child: _camadasDaCamera(controle, tamanho),
+      ),
+    );
+  }
+
+  /// Foca e ajusta a exposição no ponto tocado, e mostra um anel ali.
+  Future<void> _focarEm(
+      CameraController controle, Offset posicao, Size area) async {
+    final ponto = Offset(
+      (posicao.dx / area.width).clamp(0.0, 1.0),
+      (posicao.dy / area.height).clamp(0.0, 1.0),
+    );
+    setState(() => _pontoDeFoco = posicao);
+    try {
+      await controle.setFocusPoint(ponto);
+      await controle.setExposurePoint(ponto);
+    } catch (_) {
+      // Câmera sem foco ajustável (comum em webcams/emulador): tudo bem.
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (mounted && _pontoDeFoco == posicao) {
+      setState(() => _pontoDeFoco = null);
+    }
+  }
+
+  Widget _camadasDaCamera(CameraController controle, Size tamanho) {
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -519,6 +652,22 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
           ),
         ),
         if (_estado == _EstadoScan.escaneando) const LinhaDeScan(),
+        // Anel de foco onde o usuário tocou.
+        if (_pontoDeFoco != null)
+          Positioned(
+            left: _pontoDeFoco!.dx - 28,
+            top: _pontoDeFoco!.dy - 28,
+            child: IgnorePointer(
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: CoresPokedex.ledAmarelo, width: 2),
+                ),
+              ),
+            ),
+          ),
         // A mensagem do scan fica fora da imagem (no visor abaixo), para
         // não esconder o número da carta, que fica no rodapé.
       ],

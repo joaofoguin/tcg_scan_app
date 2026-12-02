@@ -5,6 +5,8 @@ import '../models/carta_catalogo.dart';
 import '../services/armazenamento_service.dart';
 import '../services/catalogo_service.dart';
 import '../theme/pokedex_tema.dart';
+import '../utils/tipos_carta.dart';
+import '../widgets/captura_pokebola.dart';
 import '../widgets/pokedex_widgets.dart';
 
 /// Tela de busca no catálogo online de cartas (API TCGdex).
@@ -37,6 +39,14 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
   /// Ids do catálogo que o usuário já tem salvos, para marcar na grade.
   Set<String> _idsJaSalvos = {};
 
+  // Filtros da busca.
+  String? _categoria; // null = todas; "Pokemon", "Trainer" ou "Energy"
+  String? _tipo; // tipo do Pokémon, em português ("Fogo")
+  bool _soEx = false;
+  bool _recentesPrimeiro = true;
+
+  bool get _temFiltro => _categoria != null || _tipo != null;
+
   @override
   void initState() {
     super.initState();
@@ -60,8 +70,11 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
 
   Future<void> _buscar() async {
     final termo = _buscaController.text.trim();
-    if (termo.length < 3) {
-      _mostrarMensagem('Digite pelo menos 3 letras do nome da carta.');
+    // Sem filtro, precisa de um nome; com filtro dá para navegar sem nome
+    // (ex.: todas as cartas de Fogo).
+    if (termo.length < 3 && !(termo.isEmpty && _temFiltro)) {
+      _mostrarMensagem(
+          'Digite pelo menos 3 letras do nome ou escolha um filtro.');
       return;
     }
     FocusScope.of(context).unfocus(); // fecha o teclado
@@ -72,7 +85,21 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
     });
 
     try {
-      final resultados = await _catalogo.buscarPorNome(termo);
+      var resultados = await _catalogo.buscarPorNome(
+        termo,
+        categoria: _categoria,
+        tipoIngles: _tipo == null ? null : tipoEmIngles(_tipo!),
+      );
+      if (_soEx) {
+        resultados = resultados
+            .where(
+                (c) => RegExp(r'\sex$', caseSensitive: false).hasMatch(c.nome))
+            .toList();
+      }
+      resultados = await _catalogo.ordenarPorLancamento(
+        resultados,
+        maisRecentesPrimeiro: _recentesPrimeiro,
+      );
       if (!mounted) return;
       setState(() {
         _resultados = resultados;
@@ -106,6 +133,15 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
       await _armazenamento.salvarCarta(carta);
       if (!mounted) return;
       setState(() => _idsJaSalvos.add(cartaCatalogo.id));
+      // "Já tenho": animação de captura na Pokébola.
+      if (status == StatusCarta.tenho) {
+        await mostrarCapturaDaCarta(
+          context,
+          imagemUrl: carta.imagemUrl,
+          tipo: carta.tipo,
+        );
+        if (!mounted) return;
+      }
       _mostrarMensagem(status == StatusCarta.quero
           ? '${carta.nome} adicionada à lista "Quero" ❤️'
           : '${carta.nome} adicionada à sua coleção ✅');
@@ -232,10 +268,96 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
                 ),
               ),
             ),
+            _construirFiltros(),
             Expanded(child: _construirResultados()),
           ],
         ),
       ),
+    );
+  }
+
+  /// Muda um filtro e, se já houve uma busca, busca de novo.
+  void _mudarFiltro(VoidCallback mudanca) {
+    setState(mudanca);
+    final termo = _buscaController.text.trim();
+    if (_jaBuscou || _temFiltro) {
+      if (termo.length >= 3 || (termo.isEmpty && _temFiltro)) _buscar();
+    }
+  }
+
+  /// Duas linhas de filtros: categoria / "só ex" / ordem, e os tipos.
+  Widget _construirFiltros() {
+    const categorias = {
+      null: 'Todas',
+      'Pokemon': 'Pokémon',
+      'Trainer': 'Treinador',
+      'Energy': 'Energia',
+    };
+
+    Widget linha(List<Widget> filhos) => SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (final f in filhos)
+                Padding(padding: const EdgeInsets.only(right: 6), child: f),
+            ],
+          ),
+        );
+
+    return Column(
+      children: [
+        linha([
+          for (final par in categorias.entries)
+            ChoiceChip(
+              label: Text(par.value),
+              selected: _categoria == par.key,
+              onSelected: (_) => _mudarFiltro(() {
+                _categoria = par.key;
+                // Tipo só existe para Pokémon.
+                if (par.key != null && par.key != 'Pokemon') _tipo = null;
+              }),
+            ),
+          FilterChip(
+            label: const Text('Só ex'),
+            selected: _soEx,
+            onSelected: (marcado) => _mudarFiltro(() => _soEx = marcado),
+          ),
+          ActionChip(
+            avatar: Icon(
+              _recentesPrimeiro ? Icons.arrow_downward : Icons.arrow_upward,
+              size: 16,
+            ),
+            label: Text(_recentesPrimeiro ? 'Mais recentes' : 'Mais antigas'),
+            onPressed: () =>
+                _mudarFiltro(() => _recentesPrimeiro = !_recentesPrimeiro),
+          ),
+        ]),
+        if (_categoria == null || _categoria == 'Pokemon')
+          linha([
+            for (final tipo in tiposDePokemon)
+              ChoiceChip(
+                avatar: Icon(
+                  iconeDoTipo(tipo),
+                  size: 16,
+                  color: _tipo == tipo ? Colors.white : corDoTipo(tipo),
+                ),
+                label: Text(tipo),
+                showCheckmark: false,
+                selected: _tipo == tipo,
+                selectedColor: corDoTipo(tipo),
+                labelStyle: TextStyle(
+                  color: _tipo == tipo ? Colors.white : null,
+                  fontWeight: _tipo == tipo ? FontWeight.bold : null,
+                ),
+                onSelected: (marcado) => _mudarFiltro(() {
+                  _tipo = marcado ? tipo : null;
+                  if (marcado) _categoria = 'Pokemon';
+                }),
+              ),
+          ]),
+      ],
     );
   }
 
@@ -284,8 +406,9 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
           padding: EdgeInsets.all(32),
           child: Text(
             'Digite o nome de uma carta para ver todas as versões '
-            'dela no catálogo.\n\nOs nomes estão em inglês, como '
-            'impressos nas cartas internacionais.',
+            'dela no catálogo, ou escolha um filtro para navegar.\n\n'
+            'Os nomes estão em inglês, como impressos nas cartas '
+            'internacionais.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -297,7 +420,8 @@ class _BuscaCatalogoScreenState extends State<BuscaCatalogoScreen> {
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'Nenhuma carta encontrada.\nConfira a grafia (em inglês).',
+            'Nenhuma carta encontrada.\n'
+            'Confira a grafia (em inglês) e os filtros.',
             textAlign: TextAlign.center,
           ),
         ),

@@ -22,21 +22,35 @@ const List<String> tiposDeCarta = [
 String traduzirTipo(String? tipoIngles, String? categoria) {
   if (categoria == 'Trainer') return 'Treinador';
   if (categoria == 'Energy') return 'Energia';
-  const traducoes = {
-    'Grass': 'Planta',
-    'Fire': 'Fogo',
-    'Water': 'Água',
-    'Lightning': 'Elétrico',
-    'Psychic': 'Psíquico',
-    'Fighting': 'Lutador',
-    'Darkness': 'Escuridão',
-    'Metal': 'Metal',
-    'Dragon': 'Dragão',
-    'Fairy': 'Fada',
-    'Colorless': 'Incolor',
-  };
-  return traducoes[tipoIngles] ?? 'Incolor';
+  return _tiposEmIngles[tipoIngles] ?? 'Incolor';
 }
+
+/// Tipo em português → inglês, para filtrar a busca no catálogo
+/// ("Fogo" → "Fire"). Null para Treinador/Energia (são categorias).
+String? tipoEmIngles(String tipo) {
+  for (final par in _tiposEmIngles.entries) {
+    if (par.value == tipo) return par.key;
+  }
+  return null;
+}
+
+/// Tipos de Pokémon (sem Treinador e Energia), para os filtros.
+List<String> get tiposDePokemon =>
+    tiposDeCarta.where((t) => t != 'Treinador' && t != 'Energia').toList();
+
+const Map<String, String> _tiposEmIngles = {
+  'Grass': 'Planta',
+  'Fire': 'Fogo',
+  'Water': 'Água',
+  'Lightning': 'Elétrico',
+  'Psychic': 'Psíquico',
+  'Fighting': 'Lutador',
+  'Darkness': 'Escuridão',
+  'Metal': 'Metal',
+  'Dragon': 'Dragão',
+  'Fairy': 'Fada',
+  'Colorless': 'Incolor',
+};
 
 /// Agrupa as várias raridades do catálogo nas raridades do formulário.
 String traduzirRaridade(String? raridadeIngles) {

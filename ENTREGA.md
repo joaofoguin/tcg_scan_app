@@ -12,9 +12,11 @@
 | 3 | 0:15 | Aparece o pedido de permissão → tocar **Não permitir** | "Se eu negar a câmera..." |
 | 4 | 0:20 | Mostrar o aviso "Sem permissão da câmera" com os botões **Permitir câmera** e **Galeria** | "...o app explica o que aconteceu e continua funcionando: dá pra usar uma imagem da galeria." |
 | 5 | 0:35 | Tocar **Permitir câmera** → **Permitir** → a câmera aparece dentro da tela da Pokédex | "Agora permitindo, a câmera abre aqui dentro do app." |
-| 6 | 0:45 | Apontar para uma carta real: linha de scan → visor "Li 006/165. Buscando no catálogo..." → a câmera vira a **imagem oficial** com o selo RECONHECIDA → **Tenho** | "O app lê o nome e o número impressos na carta, acha ela no catálogo e mostra a imagem oficial. A foto não é guardada." |
+| 6 | 0:45 | Apontar para uma carta real: linha de scan → visor "Li 006/165. Buscando no catálogo..." → a câmera vira a **imagem oficial** com o selo RECONHECIDA → **Tenho** → animação da **Pokébola capturando a carta** e "Gotcha!" | "O app lê o nome e o número impressos na carta, acha ela no catálogo e mostra a imagem oficial. A foto não é guardada." |
 | 7 | 1:05 | Escanear a mesma carta de novo → **Tenho** → "agora são 2" | "Se eu já tenho, ele soma mais uma cópia." |
-| 8 | 1:15 | Aba **Quero** → **Nova desejada** → **Buscar no catálogo** → "Charizard" → **Quero essa** | "Para a lista de desejos, eu busco a carta no catálogo online." |
+| 8 | 1:15 | Aba **Quero** → **Nova desejada** → **Buscar no catálogo** → filtro de tipo **Fogo** → "Charizard" → **Quero essa** | "Para a lista de desejos, eu busco a carta no catálogo online, com filtros." |
+| 8a | 1:25 | **Cadastrar à mão** → digitar "chariz" → escolher na lista de sugestões → número "006/165" → a carta aparece e os campos se preenchem | "À mão também: o app sugere o nome e acha a carta pelo número." |
+| 8c | 1:35 | Na coleção, botão de **filtros** → ordenar por "Mais raras" / filtrar por tipo | "A ordenação escolhida também fica salva." |
 | 8b | 1:25 | *(opcional)* Modo avião e buscar de novo → "Sem conexão com a internet" | "Sem internet, o app avisa e o resto continua funcionando." |
 | 9 | 1:30 | Abrir uma carta → **Compartilhar carta** → WhatsApp com o texto e o link da imagem | "Compartilhar pelo menu do sistema." |
 | 10 | 1:40 | Menu ↗ → **Compartilhar lista de desejos** | "Dá pra mandar a lista pra galera pedindo troca." |
@@ -27,7 +29,7 @@
 > ⚠️ Revise e escreva com suas palavras – principalmente a "maior dificuldade", que tem que ser a **sua**.
 
 **Finalidade e telas**
-O Card Scanner TCG serve para catalogar uma coleção de cartas de Pokémon TCG. O usuário aponta a câmera para a carta e o app a reconhece sozinho (nome, número, coleção, tipo e raridade), mostrando a imagem oficial dela. As cartas ficam separadas entre "Minha coleção" e "Quero" (lista de desejos), e as listas podem ser compartilhadas para combinar trocas. O app tem cinco telas: **Coleção** (inicial, com abas, busca e resumo), **Escanear carta** (câmera ao vivo), **Busca no catálogo**, **Detalhes da carta** e **Cadastro/edição à mão**.
+O Card Scanner TCG serve para catalogar uma coleção de cartas de Pokémon TCG. O usuário aponta a câmera para a carta e o app a reconhece sozinho (nome, número, coleção, tipo e raridade), mostrando a imagem oficial dela. As cartas ficam separadas entre "Minha coleção" e "Quero" (lista de desejos), e as listas podem ser compartilhadas para combinar trocas. O app tem cinco telas: **Coleção** (inicial, com abas, busca, filtros por tipo/raridade, ordenação e resumo), **Escanear carta** (câmera ao vivo), **Busca no catálogo** (com filtros de categoria, tipo, "só ex" e ordem), **Detalhes da carta** e **Cadastro/edição à mão** (com sugestões de nome e preenchimento automático pelo número). Ao confirmar que tem a carta, uma animação mostra a Pokébola "capturando" a carta, com "Gotcha!".
 
 **Recursos do celular e pacotes**
 - Câmera – `camera` (imagem da câmera ao vivo dentro da tela de scan) e `permission_handler` (pedido da permissão no momento do uso). A galeria (`image_picker`) é a alternativa quando a câmera é negada.
@@ -44,10 +46,10 @@ No `AndroidManifest.xml` foram declaradas as permissões `CAMERA` (com `uses-fea
 - Sem internet: o scan avisa "Sem conexão com a internet" e tenta de novo; a coleção salva continua disponível.
 
 **SharedPreferences**
-A lista de cartas é convertida para JSON e salva na chave `cartas_colecao` (nome, número, coleção, tipo, raridade, quantidade, lista e o link da imagem oficial). Assim a coleção e a lista de desejos continuam no aparelho ao fechar e abrir o app. As fotos da câmera não são guardadas: servem só para a leitura e são apagadas logo depois – a imagem exibida é a oficial do catálogo.
+A lista de cartas é convertida para JSON e salva na chave `cartas_colecao` (nome, número, coleção, tipo, raridade, quantidade, lista e o link da imagem oficial). Assim a coleção e a lista de desejos continuam no aparelho ao fechar e abrir o app. A ordenação escolhida na coleção também fica salva (chave `ordem_da_colecao`). As fotos da câmera não são guardadas: servem só para a leitura e são apagadas logo depois – a imagem exibida é a oficial do catálogo.
 
 **Maior dificuldade** *(adapte para a sua experiência real)*
-Ex.: fazer o leitor de texto achar o número da carta, que é muito pequeno. A solução foi aumentar a resolução da câmera para 1080p, procurar o padrão "000/000" nas linhas de baixo da carta, corrigir letras confundidas (O→0, l→1) e identificar a carta pelo número + total da coleção, que é igual em cartas de qualquer idioma.
+Ex.: fazer o leitor de texto achar o número da carta, que é muito pequeno (principalmente em cartas ex, sobre fundo brilhante). A solução foi usar a maior resolução da câmera, recortar e ampliar o rodapé com mais contraste, procurar o padrão "000/000", corrigir letras confundidas (O→0, l→1) e identificar a carta pelo número + total da coleção, que é igual em cartas de qualquer idioma. Quando duas coleções têm o mesmo total (ex.: 198 cartas), o app desempata pelo código da coleção impresso no rodapé ("PAL", "SVI"), pelo nome ou comparando as cores da foto com a imagem oficial.
 
 **Capturas de tela**: (1) tela de scan com a carta reconhecida; (2) tela Coleção com algumas cartas.
 

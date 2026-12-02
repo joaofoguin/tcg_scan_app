@@ -4,6 +4,7 @@ import '../models/carta.dart';
 import '../services/armazenamento_service.dart';
 import '../services/compartilhar_service.dart';
 import '../theme/pokedex_tema.dart';
+import '../utils/tipos_carta.dart';
 import '../widgets/carta_tile.dart';
 import '../widgets/pokedex_widgets.dart';
 import 'busca_catalogo_screen.dart';
@@ -31,6 +32,14 @@ class _ColecaoScreenState extends State<ColecaoScreen>
   String? _erro;
   String _busca = '';
 
+  // Filtros e ordenação da coleção.
+  final Set<String> _tiposFiltrados = {};
+  final Set<String> _raridadesFiltradas = {};
+  _Ordem _ordem = _Ordem.nome;
+
+  int get _quantidadeDeFiltros =>
+      _tiposFiltrados.length + _raridadesFiltradas.length;
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +47,14 @@ class _ColecaoScreenState extends State<ColecaoScreen>
     // Atualiza o texto do botão "+" quando o usuário troca de aba.
     _abas.addListener(() => setState(() {}));
     _carregarCartas();
+    _carregarOrdem();
+  }
+
+  /// A ordenação escolhida fica salva no SharedPreferences.
+  Future<void> _carregarOrdem() async {
+    final salva = await _armazenamento.carregarOrdem();
+    final ordem = _Ordem.values.where((o) => o.name == salva).firstOrNull;
+    if (ordem != null && mounted) setState(() => _ordem = ordem);
   }
 
   @override
@@ -71,18 +88,171 @@ class _ColecaoScreenState extends State<ColecaoScreen>
   StatusCarta get _statusDaAbaAtual =>
       _abas.index == 0 ? StatusCarta.tenho : StatusCarta.quero;
 
-  /// Cartas de uma aba, filtradas pela busca e em ordem alfabética.
+  /// Cartas de uma aba, filtradas pela busca e pelos filtros, e ordenadas.
   List<Carta> _cartasDaAba(StatusCarta status) {
     final termo = _busca.trim().toLowerCase();
     final lista = _cartas.where((c) {
       if (c.status != status) return false;
+      if (_tiposFiltrados.isNotEmpty && !_tiposFiltrados.contains(c.tipo)) {
+        return false;
+      }
+      if (_raridadesFiltradas.isNotEmpty &&
+          !_raridadesFiltradas.contains(c.raridade)) {
+        return false;
+      }
       if (termo.isEmpty) return true;
       return c.nome.toLowerCase().contains(termo) ||
           c.colecao.toLowerCase().contains(termo) ||
           c.numero.toLowerCase().contains(termo);
     }).toList();
-    lista.sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
+
+    int porNome(Carta a, Carta b) =>
+        a.nome.toLowerCase().compareTo(b.nome.toLowerCase());
+    int numeroDe(Carta c) =>
+        int.tryParse(c.numero.split('/').first.replaceAll(RegExp(r'\D'), '')) ??
+        9999;
+
+    switch (_ordem) {
+      case _Ordem.nome:
+        lista.sort(porNome);
+      case _Ordem.numero:
+        lista.sort((a, b) {
+          final porColecao = a.colecao.compareTo(b.colecao);
+          return porColecao != 0
+              ? porColecao
+              : numeroDe(a).compareTo(numeroDe(b));
+        });
+      case _Ordem.recentes:
+        lista.sort((a, b) => b.criadaEm.compareTo(a.criadaEm));
+      case _Ordem.quantidade:
+        lista.sort((a, b) {
+          final porQuantidade = b.quantidade.compareTo(a.quantidade);
+          return porQuantidade != 0 ? porQuantidade : porNome(a, b);
+        });
+      case _Ordem.raridade:
+        // Das mais raras para as mais comuns (ordem da lista de raridades).
+        lista.sort((a, b) {
+          final porRaridade = raridades
+              .indexOf(b.raridade)
+              .compareTo(raridades.indexOf(a.raridade));
+          return porRaridade != 0 ? porRaridade : porNome(a, b);
+        });
+    }
     return lista;
+  }
+
+  /// Painel com os filtros (tipo e raridade) e a ordenação.
+  void _abrirFiltros() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (contextoSheet) => StatefulBuilder(
+        // StatefulBuilder: atualiza o painel e a grade ao mesmo tempo.
+        builder: (contextoSheet, atualizarPainel) {
+          void mudar(VoidCallback mudanca) {
+            setState(mudanca);
+            atualizarPainel(() {});
+          }
+
+          Widget titulo(String texto) => Padding(
+                padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
+                child: Text(texto,
+                    style: const TextStyle(
+                        fontFamily: fonteMono, fontWeight: FontWeight.bold)),
+              );
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text('Filtros',
+                            style: TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.w900)),
+                        const Spacer(),
+                        if (_quantidadeDeFiltros > 0)
+                          TextButton.icon(
+                            onPressed: () => mudar(() {
+                              _tiposFiltrados.clear();
+                              _raridadesFiltradas.clear();
+                            }),
+                            icon: const Icon(Icons.filter_alt_off),
+                            label: const Text('Limpar'),
+                          ),
+                      ],
+                    ),
+                    titulo('ORDENAR POR'),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final ordem in _Ordem.values)
+                          ChoiceChip(
+                            avatar: Icon(ordem.icone, size: 16),
+                            label: Text(ordem.rotulo),
+                            selected: _ordem == ordem,
+                            onSelected: (_) {
+                              mudar(() => _ordem = ordem);
+                              _armazenamento.salvarOrdem(ordem.name);
+                            },
+                          ),
+                      ],
+                    ),
+                    titulo('TIPO'),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final tipo in tiposDeCarta)
+                          FilterChip(
+                            avatar: Icon(iconeDoTipo(tipo),
+                                size: 16,
+                                color: _tiposFiltrados.contains(tipo)
+                                    ? Colors.white
+                                    : corDoTipo(tipo)),
+                            label: Text(tipo),
+                            showCheckmark: false,
+                            selected: _tiposFiltrados.contains(tipo),
+                            selectedColor: corDoTipo(tipo),
+                            labelStyle: TextStyle(
+                              color: _tiposFiltrados.contains(tipo)
+                                  ? Colors.white
+                                  : null,
+                            ),
+                            onSelected: (marcado) => mudar(() => marcado
+                                ? _tiposFiltrados.add(tipo)
+                                : _tiposFiltrados.remove(tipo)),
+                          ),
+                      ],
+                    ),
+                    titulo('RARIDADE'),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final raridade in raridades)
+                          FilterChip(
+                            label: Text(raridade),
+                            selected: _raridadesFiltradas.contains(raridade),
+                            onSelected: (marcado) => mudar(() => marcado
+                                ? _raridadesFiltradas.add(raridade)
+                                : _raridadesFiltradas.remove(raridade)),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   /// Pergunta como o usuário quer adicionar a carta.
@@ -312,16 +482,37 @@ class _ColecaoScreenState extends State<ColecaoScreen>
         _construirResumo(),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          child: TextField(
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: 'Buscar por nome, coleção ou número',
-              isDense: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(30),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: 'Buscar por nome, coleção ou número',
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                  ),
+                  onChanged: (texto) => setState(() => _busca = texto),
+                ),
               ),
-            ),
-            onChanged: (texto) => setState(() => _busca = texto),
+              const SizedBox(width: 8),
+              // Botão de filtros, com a quantidade de filtros ativos.
+              Badge(
+                isLabelVisible: _quantidadeDeFiltros > 0,
+                label: Text('$_quantidadeDeFiltros'),
+                child: IconButton.filled(
+                  tooltip: 'Filtros e ordenação',
+                  style: IconButton.styleFrom(
+                    backgroundColor: CoresPokedex.carcaca,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _abrirFiltros,
+                  icon: const Icon(Icons.tune),
+                ),
+              ),
+            ],
           ),
         ),
         Expanded(
@@ -397,6 +588,9 @@ class _ColecaoScreenState extends State<ColecaoScreen>
       final String mensagem;
       if (_busca.isNotEmpty) {
         mensagem = 'Nenhuma carta encontrada para "$_busca".';
+      } else if (_quantidadeDeFiltros > 0) {
+        mensagem = 'Nenhuma carta com esses filtros.\n'
+            'Toque no botão de filtros para mudar.';
       } else if (status == StatusCarta.tenho) {
         mensagem = 'Sua coleção está vazia.\nToque em "Nova carta" e '
             'escaneie sua primeira carta!';
@@ -439,4 +633,17 @@ class _ColecaoScreenState extends State<ColecaoScreen>
       },
     );
   }
+}
+
+/// Ordenações da coleção (o nome fica salvo no SharedPreferences).
+enum _Ordem {
+  nome('Nome A–Z', Icons.sort_by_alpha),
+  numero('Coleção e número', Icons.format_list_numbered),
+  recentes('Mais recentes', Icons.schedule),
+  quantidade('Quantidade', Icons.layers),
+  raridade('Mais raras', Icons.auto_awesome);
+
+  final String rotulo;
+  final IconData icone;
+  const _Ordem(this.rotulo, this.icone);
 }

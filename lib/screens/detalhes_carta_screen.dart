@@ -4,6 +4,7 @@ import '../models/carta.dart';
 import '../services/armazenamento_service.dart';
 import '../services/compartilhar_service.dart';
 import '../theme/pokedex_tema.dart';
+import '../widgets/captura_pokebola.dart';
 import '../widgets/foto_carta.dart';
 import '../widgets/pokedex_widgets.dart';
 import 'cadastro_carta_screen.dart';
@@ -54,9 +55,18 @@ class _DetalhesCartaScreenState extends State<DetalhesCartaScreen> {
     );
   }
 
-  void _moverDeLista() {
+  Future<void> _moverDeLista() async {
     final indoParaColecao = _carta.status == StatusCarta.quero;
-    _atualizarCarta(
+    // "Consegui!": a carta desejada foi capturada – animação da Pokébola.
+    if (indoParaColecao) {
+      await mostrarCapturaDaCarta(
+        context,
+        imagemUrl: _carta.imagemUrl,
+        tipo: _carta.tipo,
+      );
+      if (!mounted) return;
+    }
+    await _atualizarCarta(
       _carta.copyWith(
         status: indoParaColecao ? StatusCarta.tenho : StatusCarta.quero,
       ),
