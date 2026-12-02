@@ -70,6 +70,8 @@ class CartaTile extends StatelessWidget {
                         child: FotoCarta(
                           imagemUrl: carta.imagemUrl,
                           tipo: carta.tipo,
+                          // Cartas da coleção: guarda a imagem para offline.
+                          guardarOffline: true,
                         ),
                       ),
                     ),

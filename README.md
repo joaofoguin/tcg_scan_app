@@ -19,7 +19,7 @@ Projeto desenvolvido como trabalho final da disciplina **Programação de Aplica
 - **Filtros e ordenação na coleção** — por tipo, raridade, nome, número, mais recentes, quantidade ou mais raras (a ordenação fica salva).
 - **Compartilhar** a carta, a lista de desejos ou as repetidas para troca (WhatsApp, e-mail...).
 - **Pesquisar preço** da carta no navegador.
-- Tudo salvo no aparelho: a coleção continua lá ao fechar e abrir o app.
+- Tudo salvo no aparelho: a coleção continua lá ao fechar e abrir o app, e as imagens das cartas aparecem **mesmo sem internet**.
 
 ## Telas
 
@@ -41,7 +41,7 @@ Projeto desenvolvido como trabalho final da disciplina **Programação de Aplica
 | Galeria | [`image_picker`](https://pub.dev/packages/image_picker) | Alternativa quando a câmera é negada |
 | Processamento de imagem | [`image`](https://pub.dev/packages/image) | Recorta e amplia o rodapé; compara cores entre edições |
 | Internet | [`http`](https://pub.dev/packages/http) | Catálogo de cartas TCGdex |
-| Armazenamento local | [`shared_preferences`](https://pub.dev/packages/shared_preferences) | Coleção (JSON) e ordenação escolhida |
+| Armazenamento local | [`shared_preferences`](https://pub.dev/packages/shared_preferences) | Coleção (JSON), imagens das cartas para uso offline e ordenação escolhida |
 | Compartilhar | [`share_plus`](https://pub.dev/packages/share_plus) | Carta, lista de desejos e repetidas |
 | Abrir links | [`url_launcher`](https://pub.dev/packages/url_launcher) | Pesquisa de preço no navegador |
 | Vibração | `HapticFeedback` (Flutter) | Ao reconhecer e ao "capturar" a carta |
@@ -98,7 +98,8 @@ lib/
 │   ├── reconhecimento_service.dart # ML Kit + interpretação do texto lido
 │   ├── catalogo_service.dart       # API TCGdex e identificação da carta
 │   ├── comparador_imagem.dart      # Recorte da carta e assinatura de cor
-│   ├── armazenamento_service.dart  # SharedPreferences
+│   ├── armazenamento_service.dart  # SharedPreferences (coleção e ordenação)
+│   ├── imagem_offline_service.dart # Imagens das cartas salvas para offline
 │   └── compartilhar_service.dart   # Compartilhar e abrir links
 ├── theme/pokedex_tema.dart         # Cores e tema estilo Pokédex
 ├── utils/tipos_carta.dart          # Tipos, raridades, traduções e cores

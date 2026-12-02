@@ -189,6 +189,7 @@ class _DetalhesCartaScreenState extends State<DetalhesCartaScreen> {
                         tipo: _carta.tipo,
                         tamanhoIcone: 96,
                         altaQualidade: true,
+                        guardarOffline: true,
                       ),
                     ),
                   ),
