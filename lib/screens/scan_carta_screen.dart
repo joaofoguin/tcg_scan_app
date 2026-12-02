@@ -58,6 +58,13 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
   String? _ultimaBuscaSemResultado; // não repete a mesma busca sem sucesso
   DateTime _ultimaBuscaPorNome = DateTime(2000);
   Offset? _pontoDeFoco; // onde o usuário tocou para focar
+  bool _pedindoPermissao = false; // a janela de permissão está aberta
+  bool _ligandoCamera = false;
+  // Para a animação do visor: cada troca de estado ganha uma chave nova.
+  // (Usar o próprio estado como chave quebrava quando ele ia e voltava
+  // rápido, ex.: "ligando" → "sem permissão" → "ligando".)
+  _EstadoScan? _estadoDoVisor;
+  int _versaoDoVisor = 0;
   String? _numeroDoQuadroAnterior; // para o "voto" entre quadros
   final Map<String, Carta> _cartasPorNumero = {}; // evita buscar de novo
   DateTime _inicioDoScan = DateTime.now();
@@ -86,9 +93,18 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
   }
 
   /// Libera a câmera quando o app vai para segundo plano e liga de novo
-  /// ao voltar (por exemplo, depois de liberar a permissão nas configurações).
+  /// ao voltar.
+  ///
+  /// Cuidado: a própria janela de permissão do Android faz o app "sair e
+  /// voltar". Por isso, enquanto a permissão está sendo pedida, esses
+  /// eventos são ignorados; e, sem permissão, ao voltar o app só CONSULTA
+  /// se ela foi liberada (nas configurações), sem pedir de novo. Pedir de
+  /// novo sozinho transformaria uma recusa em duas, e o Android passaria a
+  /// tratar como "não perguntar novamente".
   @override
   void didChangeAppLifecycleState(AppLifecycleState estadoDoApp) {
+    if (_pedindoPermissao) return;
+
     if (estadoDoApp == AppLifecycleState.inactive ||
         estadoDoApp == AppLifecycleState.paused) {
       final controle = _controle;
@@ -97,11 +113,22 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
         _controle = null;
         controle.dispose();
       }
-    } else if (estadoDoApp == AppLifecycleState.resumed &&
-        _controle == null &&
-        _estado != _EstadoScan.indisponivel) {
-      _iniciarCamera();
+    } else if (estadoDoApp == AppLifecycleState.resumed) {
+      if (_estado == _EstadoScan.semPermissao ||
+          _estado == _EstadoScan.semPermissaoPermanente) {
+        _verificarSeLiberouACamera();
+      } else if (_controle == null &&
+          _estado != _EstadoScan.indisponivel &&
+          _estado != _EstadoScan.semCamera) {
+        _iniciarCamera();
+      }
     }
+  }
+
+  /// Ao voltar das configurações: se a câmera foi liberada, liga.
+  Future<void> _verificarSeLiberouACamera() async {
+    final permissao = await _camera.consultarPermissao();
+    if (mounted && permissao == StatusPermissao.concedida) _iniciarCamera();
   }
 
   // ---------------------------------------------------------------------
@@ -109,6 +136,16 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
   // ---------------------------------------------------------------------
 
   Future<void> _iniciarCamera() async {
+    if (_ligandoCamera) return; // evita duas inicializações ao mesmo tempo
+    _ligandoCamera = true;
+    try {
+      await _ligarCamera();
+    } finally {
+      _ligandoCamera = false;
+    }
+  }
+
+  Future<void> _ligarCamera() async {
     if (_estado != _EstadoScan.encontrada) {
       setState(() {
         _estado = _EstadoScan.iniciando;
@@ -117,7 +154,13 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
     }
 
     // 1. Permissão, pedida no momento em que a câmera vai ser usada.
-    final permissao = await _camera.pedirPermissao();
+    _pedindoPermissao = true;
+    final StatusPermissao permissao;
+    try {
+      permissao = await _camera.pedirPermissao();
+    } finally {
+      _pedindoPermissao = false;
+    }
     if (!mounted) return;
     if (permissao != StatusPermissao.concedida) {
       if (_estado != _EstadoScan.encontrada) {
@@ -487,7 +530,7 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 350),
                           child: KeyedSubtree(
-                            key: ValueKey(_estado),
+                            key: ValueKey(_chaveDoVisor()),
                             child: _construirVisor(),
                           ),
                         ),
@@ -537,6 +580,17 @@ class _ScanCartaScreenState extends State<ScanCartaScreen>
         ),
       ),
     );
+  }
+
+  /// Chave única para cada troca do visor: o AnimatedSwitcher mantém o
+  /// conteúdo antigo na tela durante a transição, e duas chaves iguais ao
+  /// mesmo tempo derrubam a tela ("Duplicate keys found").
+  int _chaveDoVisor() {
+    if (_estado != _estadoDoVisor) {
+      _estadoDoVisor = _estado;
+      _versaoDoVisor++;
+    }
+    return _versaoDoVisor;
   }
 
   /// O que aparece dentro da "tela" da Pokédex.

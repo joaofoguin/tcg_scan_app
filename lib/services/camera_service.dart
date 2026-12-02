@@ -10,10 +10,30 @@ enum StatusPermissao { concedida, negada, negadaPermanente }
 class CameraService {
   /// Pede a permissão da câmera no momento em que ela vai ser usada.
   Future<StatusPermissao> pedirPermissao() async {
-    PermissionStatus status = await Permission.camera.status;
-    if (!status.isGranted) {
-      status = await Permission.camera.request();
+    try {
+      PermissionStatus status = await Permission.camera.status;
+      if (!status.isGranted) {
+        status = await Permission.camera.request();
+      }
+      return _converter(status);
+    } catch (e) {
+      // Ex.: um pedido já em andamento. Tratamos como "negada" em vez de
+      // deixar o erro derrubar a tela.
+      return StatusPermissao.negada;
     }
+  }
+
+  /// Só consulta a permissão, SEM mostrar o pedido ao usuário. Usado ao
+  /// voltar das configurações, para ver se ele liberou a câmera.
+  Future<StatusPermissao> consultarPermissao() async {
+    try {
+      return _converter(await Permission.camera.status);
+    } catch (e) {
+      return StatusPermissao.negada;
+    }
+  }
+
+  StatusPermissao _converter(PermissionStatus status) {
     // "Não perguntar novamente": só o usuário pode liberar nas configurações.
     if (status.isPermanentlyDenied) return StatusPermissao.negadaPermanente;
     if (!status.isGranted) return StatusPermissao.negada;
