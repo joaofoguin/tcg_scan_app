@@ -1,0 +1,5 @@
+{
+  // Caminho curto (sem espaço) do Flutter: com "C:\Program Files" o build quebra
+  // no pacote objective_c ("'C:\Program' não é reconhecido...").
+  "dart.flutterSdkPath": "C:\\PROGRA~1\\flutter"
+}

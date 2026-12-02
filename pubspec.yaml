@@ -1,0 +1,36 @@
+name: card_scanner_tcg
+description: "Card Scanner TCG - catálogo da coleção de cartas Pokémon TCG com câmera e compartilhamento."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Câmera: tirar foto da carta (ou escolher da galeria)
+  image_picker: ^1.1.2
+  # Pedir e verificar a permissão da câmera no momento do uso
+  permission_handler: ^12.0.0
+  # Pasta de documentos do app, onde as fotos ficam guardadas
+  path_provider: ^2.1.4
+  # Guardar a coleção no aparelho
+  shared_preferences: ^2.3.2
+  # Compartilhar carta e listas pelo menu do sistema (WhatsApp etc.)
+  share_plus: ^11.0.0
+  # Abrir o navegador para pesquisar o preço da carta
+  url_launcher: ^6.3.0
+
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
